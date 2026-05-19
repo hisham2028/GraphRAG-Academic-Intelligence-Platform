@@ -1,0 +1,11 @@
+fastapi
+uvicorn[standard]
+SQLAlchemy==2.0.20
+asyncpg
+pydantic
+aiofiles
+celery[redis]
+redis
+neo4j
+qdrant-client
+python-dotenv

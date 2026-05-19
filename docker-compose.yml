@@ -1,0 +1,71 @@
+version: "3.8"
+
+services:
+  db:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: graphrag
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+  neo4j:
+    image: neo4j:5
+    environment:
+      NEO4J_AUTH: "neo4j/neo4j"
+    ports:
+      - "7474:7474"
+      - "7687:7687"
+
+  qdrant:
+    image: qdrant/qdrant:latest
+    ports:
+      - "6333:6333"
+
+  web:
+    build: .
+    image: graphrag_web:latest
+    depends_on:
+      - db
+      - redis
+      - neo4j
+      - qdrant
+    volumes:
+      - ./:/usr/src/app
+    working_dir: /usr/src/app
+    command: bash -lc "uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+    environment:
+      DATABASE_URL: "postgresql+asyncpg://postgres:postgres@db:5432/graphrag"
+      REDIS_URL: "redis://redis:6379/0"
+      NEO4J_URI: "bolt://neo4j:7687"
+      CELERY_BROKER_URL: "redis://redis:6379/0"
+      CELERY_RESULT_BACKEND: "redis://redis:6379/0"
+    ports:
+      - "8000:8000"
+
+  worker:
+    build: .
+    image: graphrag_worker:latest
+    depends_on:
+      - redis
+      - db
+    volumes:
+      - ./:/usr/src/app
+    working_dir: /usr/src/app
+    command: bash -lc "celery -A app.workers.celery_app.celery worker --loglevel=info"
+    environment:
+      DATABASE_URL: "postgresql+asyncpg://postgres:postgres@db:5432/graphrag"
+      REDIS_URL: "redis://redis:6379/0"
+      CELERY_BROKER_URL: "redis://redis:6379/0"
+      CELERY_RESULT_BACKEND: "redis://redis:6379/0"
+
+volumes:
+  db_data:
